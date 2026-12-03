@@ -66,17 +66,17 @@ housekeeping thread: disk free / retention / CPU / RAM            dashboard (Fla
    buffer. Other foreground objects join the same event. When all tracks are gone, the event remains open
    for `post_trigger_s` (30 seconds by default); any newly seen foreground resets this quiet timer. A
    stationary object remains foreground and keeps the event open. The one-hour `max_event_s` is a segment
-   safety limit. The event folder is prefixed `Automatic_Event_`; each confirmed object also gets one padded,
-   focused RGB crop in its `Objects/Object_*/RGB/` folder, prefixed with `Automatic_` and its timestamp.
+   safety limit. The event folder is prefixed `Automatic_Event_`; each confirmed object also gets one
+   full-frame RGB snapshot in its `Objects/Object_*/RGB/` folder, prefixed with `Automatic_` and its timestamp.
    In the current RGB-only profiles, extra `entry`/`best`/`exit`/sample RGB keyframes are disabled, so each
-   confirmed object contributes only that one padded crop; the event video still records continuously.
+   confirmed object contributes only that one full-frame snapshot; the event video still records continuously.
    While Automatic is armed, the dashboard indicator remains green (`ONLINE · AUTO`), including while an
    event is being recorded; event state is shown in text rather than a red REC icon.
 6. **Manual events.** Starting the day in Manual mode begins an event as soon as the background is ready
    and storage is allowed. It ignores foreground triggers and remains continuous until Stop Day. At the
    one-hour segment limit a new event starts while the day remains active. Detected foreground tracks still
-   get one timestamped RGB crop prefixed with `Manual_`; the full event video continues whether or not a
-   track is detected.
+   get one timestamped full-frame RGB snapshot prefixed with `Manual_`; the full event video continues whether
+   or not a track is detected.
 7. **Stop and prerequisites.** The day must be explicitly started; camera frames must be valid/synchronized;
    background learning must complete; storage must be allowed. Automatic recording starts only when a
    qualifying ROI foreground track is confirmed. It stops on Stop Day, camera loss, low storage, shutdown,

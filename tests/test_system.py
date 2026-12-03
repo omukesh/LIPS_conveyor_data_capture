@@ -245,13 +245,14 @@ def test_rgb_only_capture_does_not_write_depth_artifacts(cfg):
     meta = json.loads((obj / "metadata.json").read_text())
     assert meta["capture_mode"] == "automatic"
     assert meta["output_profile"] == "rgb_only"
-    assert meta["note"] == "RGB-only profile; one padded snapshot saved"
+    assert meta["note"] == "RGB-only profile; one full-frame snapshot saved"
     assert not ({"dimensions", "depth_mm", "mask", "data_quality"} & meta.keys())
     assert meta["rgb_snapshot"].startswith("RGB/")
     snapshots = list((obj / "RGB").glob("Automatic_*.png"))
     assert len(snapshots) == 1
     assert re.fullmatch(r"Automatic_\d{8}T\d{6}_\d{6}_f\d{7}", snapshots[0].stem)
-    assert cv2.imread(str(snapshots[0])) is not None
+    snapshot = cv2.imread(str(snapshots[0]))
+    assert snapshot is not None and snapshot.shape[:2] == (H, W)
 
 
 def test_manual_detection_saves_mode_prefixed_rgb_snapshot(cfg):

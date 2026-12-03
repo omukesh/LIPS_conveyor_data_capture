@@ -14,7 +14,7 @@ Manual mode starts recording continuously and keeps recording until **Stop day**
 either mode. Long runs are split into one-hour event files and continue automatically while the day remains
 active.
 
-In the RGB-only profile, each confirmed foreground track gets one padded RGB crop and candidate pixel
+In the RGB-only profile, each confirmed foreground track gets one full-frame RGB snapshot and candidate pixel
 bounding-box metadata. Extra analysis keyframes are disabled. These candidate boxes are not verified
 training labels. Everything runs on CPU.
 
@@ -146,8 +146,8 @@ The capture prerequisites and trigger policy are:
 
 Automatic creates one continuous event video when a confirmed depth-foreground track appears; it does not
 create a separate video for each box. The event stays open until the ROI has had no tracked foreground for
-`post_trigger_s`. Each confirmed foreground track gets one padded RGB crop named with mode and timestamp in
-its object `RGB/` folder, in both Automatic and Manual modes. The crop uses the same depth-foreground
+`post_trigger_s`. Each confirmed foreground track gets one full-frame RGB snapshot named with mode and timestamp in
+its object `RGB/` folder, in both Automatic and Manual modes. The snapshot uses the same depth-foreground
 gate as the trigger: `min_height_mm` (15 mm above the learned background), `min_area_px` (650 full-resolution
 pixels), and `trigger_frames` (3). In the current RGB-only profiles, no additional per-object RGB analysis
 keyframes are written. With the box model disabled, these are foreground candidates, not verified semantic
@@ -182,13 +182,14 @@ Recording/2026-11-19/Automatic_Event_000042_20261119T101500/
 ├── RGB/frames.csv           frame timestamps, sync delta and optional depth-file path
 └── Objects/Object_000101/
     ├── metadata.json        ID, time, candidate pixel bbox and RGB capture metadata
-    ├── RGB/                 one padded mode_timestamp_frame.png crop per confirmed track
+    ├── RGB/                 one full-frame mode_timestamp_frame.png snapshot per confirmed track
 ```
 
 **What is stored under `data/` on the Ubuntu config:**
 
 - `data/Recording/<date>/<Automatic|Manual>_Event_*/`: original RGB MP4, frame/timestamp CSV, event
-  metadata, and one padded RGB crop per confirmed object. New per-object detection snapshots are prefixed with the
+  metadata, and one full-frame RGB snapshot per confirmed object. This uses more per-object image storage than
+  a crop. Extra analysis keyframes remain disabled by `save_object_rgb_keyframes: false`. New snapshots are prefixed with the
   capture mode and timestamp; older `Event_*` folders remain supported. Old events made before the RGB-only
   setting may also contain raw depth PNGs, a depth preview, annotated duplicate video, masks, point clouds,
   and measurement outputs.

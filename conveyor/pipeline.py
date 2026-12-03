@@ -362,7 +362,7 @@ class Pipeline:
                 t.data.update(capture_mode=ev["mode"], capture_time=stamp.isoformat(),
                               capture_frame_index=f.index, rgb_snapshot=snapshot_path)
                 obj_dir = ev["dir"] / "Objects" / obj_name
-                self.recorder.submit(save_rgb_snapshot, obj_dir, f.color.copy(), t.blob.bbox, snapshot_name)
+                self.recorder.submit(save_rgb_snapshot, obj_dir, f.color.copy(), snapshot_name)
                 log.info("object %d confirmed (%s); RGB snapshot queued: %s",
                          t.object_id, ev["mode"], f"Objects/{obj_name}/{snapshot_path}")
                 log.info("foreground object %d entered (event %d)", t.object_id, ev["id"])
@@ -475,7 +475,7 @@ class Pipeline:
         if not samples:
             rgb_only_profile = (not self.cfg["recording"].get("save_object_depth", True)
                                 and not self.cfg["recording"].get("save_object_rgb_keyframes", True))
-            note = ("RGB-only profile; one padded snapshot saved"
+            note = ("RGB-only profile; one full-frame snapshot saved"
                     if rgb_only_profile else "RGB snapshot only; no usable depth samples")
             log.info("object %d: %s", t.object_id, note)
             atomic_write_json(obj_dir / "metadata.json", {

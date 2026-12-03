@@ -152,7 +152,7 @@ button.alt{background:#444}#msg{font-size:12px;color:#fc6;min-height:16px}
 <button id="startDay" onclick="startDay()">Start day</button>
 <button id="stopDay" class="alt" onclick="send({stop_day:true})">Stop day</button>
 <button id="stopApp" class="alt" onclick="stopApplication()">Stop application</button>
-<div style="font-size:12px">Automatic stays online without recording until depth foreground appears in the ROI. It then records an event and saves a focused RGB crop for each confirmed foreground track. Manual records continuously after background learning. Relearning uses the ROI only and does not save images.</div>
+<div style="font-size:12px">Automatic stays online without recording until depth foreground appears in the ROI. It then records an event and saves one full-frame RGB snapshot for each confirmed foreground track. Manual records continuously after background learning. Relearning uses the ROI only and does not save images.</div>
 <div style="font-size:12px">Stop application closes any active event, releases the camera, and exits. Use Stop day to end capture but keep the dashboard running.</div>
 <button id="relearn" class="alt" onclick="send({relearn_background:true})">Relearn background (empty belt)</button>
 <h2 style="margin-top:10px">Trigger &amp; recording</h2><div id="settings"></div>

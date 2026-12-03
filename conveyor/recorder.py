@@ -41,19 +41,12 @@ def rgb_snapshot_filename(capture_mode: str, wall_time: float, frame_index: int)
     return f"{capture_mode.capitalize()}_{stamp}_f{frame_index:07d}.png"
 
 
-def save_rgb_snapshot(obj_dir: Path, color: np.ndarray, bbox: tuple, filename: str) -> str:
-    """Save a padded, lossless RGB crop for a confirmed foreground track."""
-    h, w = color.shape[:2]
-    x, y, bw, bh = (int(value) for value in bbox)
-    pad_x, pad_y = max(8, int(bw * 0.15)), max(8, int(bh * 0.15))
-    x0, y0 = max(0, x - pad_x), max(0, y - pad_y)
-    x1, y1 = min(w, x + bw + pad_x), min(h, y + bh + pad_y)
-    if x0 >= x1 or y0 >= y1:
-        raise ValueError(f"invalid RGB snapshot bounds: {bbox}")
+def save_rgb_snapshot(obj_dir: Path, color: np.ndarray, filename: str) -> str:
+    """Save one full-frame, lossless RGB snapshot for a confirmed foreground track."""
     relative_path = f"RGB/{filename}"
     target = obj_dir / relative_path
     target.parent.mkdir(parents=True, exist_ok=True)
-    _imwrite(target, color[y0:y1, x0:x1])
+    _imwrite(target, color)
     return relative_path
 
 
