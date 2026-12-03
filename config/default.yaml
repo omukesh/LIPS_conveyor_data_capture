@@ -1,0 +1,99 @@
+# Conveyor recorder configuration. Copy to config/site.yaml and edit; run with --config config/site.yaml.
+# Values set from the dashboard are saved to state/overrides.json and applied on top of this file.
+
+camera:
+  source: ae400              # ae400 | sim | replay
+  ip_address: "192.168.0.100"  # AE400 static IP (LIPS driver reads AE4_DEVICE_IP)
+  driver: realsense          # realsense = LIPS AE400/AE450 SDK 2.43 (realsense2.dll) | openni = LIPSedge SDK 1.02
+  realsense_bin: "bin"        # set to the folder containing realsense2.dll/.so, or use the site-specific config
+  openni_redist: "C:/Program Files/LIPSedge Camera SDK 1.02/LIPSedge AE400_AE450 2.4.4.3_v1.5.5/OpenNI2/Redist"
+  # 848x480: with the LIPS realsense driver 1280x720 could not be received fast enough while the app was also
+  # detecting + recording (fell to 0.6-17 fps, colour/depth drifted apart). Measured 2026-12-02 on this unit:
+  # 1280x720 27 fps alone, 848x480 33 fps, sync median 11 ms, 0% pairs rejected. Pixel thresholds below scaled x0.66.
+  width: 848
+  height: 480
+  fps: 30
+  register_depth_to_color: true   # depth pixels map 1:1 onto colour pixels
+  sync_tolerance_ms: 33.4    # AE400 colour/depth free-run ~18 ms apart; pairs further apart are rejected
+  read_timeout_ms: 2000
+  warmup_frames: 30
+  reconnect_initial_s: 1
+  reconnect_max_s: 30
+  sim_scenario: mixed        # for source: sim  (see conveyor/sim.py SCENARIOS)
+  replay_path: ""            # for source: replay (an Event_* folder recorded by this system)
+
+roi:
+  # Polygon [[x, y], ...] in full-resolution pixels. Empty = use calibration/calibration.json,
+  # or the whole frame if that has none either. Exclude side rails/walls from the ROI.
+  polygon: []
+
+detection:
+  downscale: 3               # detection runs on every 3rd pixel (283x160 at 848x480) to save CPU
+  min_height_mm: 15          # object must rise this far above the learned belt depth
+  max_height_mm: 900
+  min_area_px: 650           # full-resolution pixels (was 1500 at 1280x720)
+  min_rectangularity: 0.75   # box gate: blob area / its rotated bounding-rectangle area (1.0 = perfect rectangle)
+  min_side_px: 26            # box gate: shorter side of that rectangle, full-res px (~43 mm at 1 m with fx ~605)
+  box_model: ""              # presence-triggered capture does not require the box classifier
+  box_model_conf: 0.5        # model score needed to call something a box
+  box_model_imgsz: 416      # must match the exported model (tools/train_box_model.py --imgsz)
+  box_model_min_cover: 0.6   # share of the model's box that the depth blob must cover
+  trigger_frames: 3          # consecutive frames before an object is confirmed (anti false-trigger)
+  max_process_fps: 10        # cap on detection rate (box model is the CPU hog); recording still keeps every
+                             # camera frame. Uncapped it took ~5 of the i7-1255U's cores and starved the camera
+                             # driver while recording (frame gaps). 0 = no cap.
+  exit_frames: 8             # frames without the object before it counts as gone
+  max_match_dist_px: 165     # tracker gating distance between frames (full-res px; was 250 at 1280x720)
+  bg_learn_frames: 31        # frames in the startup background median (moving boxes are filtered out)
+  bg_learn_stride: 3
+  bg_update_alpha: 0.02      # slow background adaptation on non-object pixels
+  bg_update_every: 15
+  holes_as_foreground: false # treat new invalid-depth pixels as objects (helps transparent bags, more false triggers)
+
+recording:
+  mode: automatic
+  start_day_on_launch: false # open dashboard disarmed; operator starts the day
+  auto_record: true
+  pre_trigger_s: 3.0
+  post_trigger_s: 30         # automatic mode stops 30 s after the ROI is clear
+  max_event_s: 3600          # split very long sessions into 1 h files; a box parked this long ends the event
+  depth_every_n: 0           # 0 = do not save raw depth frames
+  save_bbox_video: false     # disable duplicate RGB/video_bbox.mp4 unless review annotations are useful
+  save_depth_video: false    # disable the colorized Depth/depth_video.mp4 preview
+  save_object_depth: false   # disable per-object depth, masks, point clouds, and measurement files
+  save_object_rgb_keyframes: false # keep only the padded snapshot per confirmed object in RGB-only mode
+  video_codecs: [mp4v, avc1] # tried in order. mp4v first: avc1 (Media Foundation) takes ~2 s to open per file, so 3 videos per event made the writer drop frames
+  analysis_every_n: 5        # full-resolution measurement every Nth frame per object
+  keyframe_every_n_samples: 3
+  max_keyframes: 12
+  save_scene_pointcloud: false
+  queue_max_s: 10            # writer backlog before frames are dropped (logged as data-quality issue)
+
+measurement:
+  top_face_tol_mm: 12        # points within this of the highest surface are the "top face"
+  edge_erode_px: 3           # trims flying pixels at object edges
+  kmeans_colors: 3
+
+storage:
+  # Everything the app writes lives outside OneDrive (sync of ~65 GB/h starved the camera and dropped frames).
+  output_root: C:/ConveyorData/Recording
+  state_dir: C:/ConveyorData/state
+  calibration_dir: C:/ConveyorData/calibration
+  export_dir: C:/ConveyorData/exports
+  retention_days: 0          # 0 = keep forever
+  max_storage_gb: 0          # 0 = no cap
+  min_free_gb: 20            # recording pauses below this
+  delete_oldest_when_full: false   # if true, oldest events are deleted to satisfy the two limits above
+  housekeeping_every_s: 30
+
+dashboard:
+  enabled: true
+  host: 127.0.0.1            # no authentication: keep on localhost or a trusted network
+  port: 8080
+  stream_fps: 20             # live view shows the newest camera frame (not only processed ones)
+
+logging:
+  dir: C:/ConveyorData/logs
+  level: INFO
+  max_mb: 20
+  backups: 10

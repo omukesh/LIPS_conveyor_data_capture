@@ -1,0 +1,47 @@
+# Windows setup template. tools/setup_windows.ps1 copies this to config/site.yaml,
+# sets camera.realsense_bin to the SDK folder you select, and keeps data under projectRoot/data.
+
+camera:
+  source: ae400
+  driver: realsense
+  ip_address: "192.168.0.100"
+  # setup_windows.ps1 replaces this with the selected folder containing realsense2.dll.
+  realsense_bin: "vendor/LIPSedge/bin"
+  width: 848
+  height: 480
+  fps: 30
+  sync_tolerance_ms: 33.4
+
+detection:
+  box_model: ""
+  box_model_conf: 0.5
+  box_model_imgsz: 416
+  max_process_fps: 10
+
+recording:
+  mode: automatic
+  start_day_on_launch: false
+  auto_record: true
+  pre_trigger_s: 3.0
+  post_trigger_s: 30         # stop 30 s after the ROI is clear
+  max_event_s: 3600          # split continuous recordings hourly
+  depth_every_n: 0           # 0 = do not save raw depth frames
+  save_bbox_video: false
+  save_depth_video: false
+  save_object_depth: false   # disable per-object depth, masks, point clouds, and measurement files
+  save_object_rgb_keyframes: false # keep only one padded RGB snapshot per confirmed object
+  video_codecs: [mp4v, avc1] # tries MPEG-4 Part 2 first, then Windows Media Foundation H.264
+
+storage:
+  # Local project data. Change to a dedicated non-OneDrive drive if desired.
+  output_root: data/Recording
+  state_dir: data/state
+  calibration_dir: data/calibration
+  export_dir: data/exports
+  min_free_gb: 20
+  retention_days: 0
+  max_storage_gb: 0          # set e.g. 1500 + delete_oldest_when_full: true to cap disk over 3-4 days
+  delete_oldest_when_full: false
+
+logging:
+  dir: data/logs

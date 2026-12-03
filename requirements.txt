@@ -1,0 +1,13 @@
+# Ubuntu continues to use its existing Python 3.10 environment. Windows setup targets
+# 64-bit Python 3.13 via tools/setup_windows.ps1. The camera SDK is installed separately.
+numpy>=1.24
+opencv-python>=4.8
+PyYAML>=6.0
+Flask>=3.0
+psutil>=5.9
+# OpenNI is optional; the current AE400 profiles use the LIPS realsense driver.
+openni>=2.3; python_version < "3.13"
+torch>=2.1           # setup_windows.ps1 installs the CPU-only build before this requirements file.
+ultralytics>=8.4     # Optional box-model tooling/inference; model files are supplied separately.
+openvino>=2025.0     # Optional OpenVINO inference; model files are supplied separately.
+pytest>=7            # Tests only.

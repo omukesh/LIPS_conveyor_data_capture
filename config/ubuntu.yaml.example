@@ -1,0 +1,33 @@
+# Copy this file to config/ubuntu.yaml and set camera.realsense_bin to the
+# directory containing librealsense2.so from the licensed LIPSedge SDK.
+camera:
+  source: ae400
+  driver: realsense
+  ip_address: "192.168.0.100"
+  realsense_bin: "/path/to/lipsedge-sdk/build_Release"
+  width: 848
+  height: 480
+  fps: 30
+
+detection:
+  box_model: ""
+
+recording:
+  mode: automatic
+  start_day_on_launch: false
+  post_trigger_s: 30
+  depth_every_n: 0
+  save_bbox_video: false
+  save_depth_video: false
+  save_object_depth: false
+  save_object_rgb_keyframes: false
+
+storage:
+  output_root: data/Recording
+  state_dir: data/state
+  calibration_dir: data/calibration
+  export_dir: data/exports
+  min_free_gb: 20
+
+logging:
+  dir: data/logs
