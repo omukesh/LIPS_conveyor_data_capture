@@ -135,6 +135,7 @@ h2{font-size:14px;margin:0 0 8px;color:#9ab}table{width:100%;font-size:13px;bord
 td{padding:2px 4px}td:last-child{text-align:right;font-variant-numeric:tabular-nums}
 label{display:flex;justify-content:space-between;align-items:center;font-size:13px;margin:4px 0}
 input[type=number]{width:80px;background:#111;color:#eee;border:1px solid #444;padding:3px}
+select{background:#111;color:#fff;border:1px solid #557;padding:6px;font-size:14px}
 button{background:#2d6cdf;color:#fff;border:0;border-radius:4px;padding:6px 10px;margin:3px 2px;cursor:pointer}
 button.alt{background:#444}#msg{font-size:12px;color:#fc6;min-height:16px}
 @media(max-width:900px){main{grid-template-columns:1fr}.views{grid-template-columns:1fr}#rgbwrap{grid-column:1}}
@@ -145,7 +146,6 @@ button.alt{background:#444}#msg{font-size:12px;color:#fc6;min-height:16px}
 <div id="rgbwrap"><img id="rgb" src="/stream/rgb"><canvas id="roi"></canvas></div>
 <img src="/stream/depth"><img src="/stream/mask"></div>
 <div>
-<section><h2>Status</h2><table id="tbl"></table></section>
 <section><h2>Controls</h2>
 <label>Capture mode<select id="mode"><option value="automatic">Automatic (ROI foreground trigger)</option>
 <option value="manual">Manual (continuous until Stop Day)</option></select></label>
@@ -161,6 +161,7 @@ button.alt{background:#444}#msg{font-size:12px;color:#fc6;min-height:16px}
 <div style="font-size:12px">Click Edit, click the belt corners on the RGB view, then Apply. Leave the side rails out.</div>
 <button class="alt" onclick="editRoi()">Edit</button><button onclick="applyRoi()">Apply</button>
 <button class="alt" onclick="roiPts=[];applyRoi()">Full frame</button>
+<h2 style="margin-top:10px">Status</h2><table id="tbl"></table>
 <h2 style="margin-top:10px">Export</h2>
 <label>Day (YYYY-MM-DD, empty = all)<input id="day" style="width:110px"></label>
 <button onclick="exp(false)">Index CSV</button><button class="alt" onclick="exp(true)">CSV + zip</button>

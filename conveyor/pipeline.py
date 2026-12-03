@@ -554,6 +554,7 @@ class Pipeline:
         s.update(capture_fps=rate(self._fps_t["cap"]), processing_fps=rate(self._fps_t["proc"]),
                  monitoring=self.monitoring, auto_record=self.auto_record, recording=self.event is not None,
                  day_active=self.day_active, recording_mode=self.recording_mode,
+                 supported_modes=["automatic", "manual"],
                  background_ready=self.bg.bg is not None,
                  storage_ok=self.storage_ok, recorder=dict(self.recorder.stats), roi=self.roi_poly,
                  active_objects=len([t for t in self.tracker.tracks if t.confirmed and t.misses == 0]),

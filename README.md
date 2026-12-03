@@ -95,7 +95,10 @@ dashboard on port 8080 and will open it instead of starting another camera proce
 `~/PycharmProjects/focus_algos/cv_venv/bin/python` when present, opens the dashboard, and keeps the app
 attached to a terminal. Set `CONVEYOR_PYTHON` to override the interpreter.
 
-On Windows, run `run_windows.bat` or the **Conveyor Recorder** desktop shortcut. The shortcut installer also
+On Windows, run `run_windows.bat` or the **Conveyor Recorder** desktop shortcut. The launcher checks that an
+already-running dashboard advertises both Automatic and Manual before reusing it; if it finds an older
+instance, stop that instance from its original terminal with Ctrl+C, then relaunch. The mode selector and
+Start/Stop Day controls appear at the top of the dashboard's Controls panel. The shortcut installer also
 creates **Stop Conveyor Recorder**, which requests a graceful shutdown from the local dashboard. It requires the project `.venv` and
 `config/site.yaml` created by `tools/setup_windows.ps1`; it does not fall back to a global Python install.
 The dashboard's **Stop day** ends capture but leaves the app available. **Stop application** closes the

@@ -139,6 +139,13 @@ def test_day_starts_disarmed_and_manual_mode_can_be_selected(cfg):
     p = Pipeline(cfg, SimCamera(cfg, scenario="empty", realtime=False, loop=False))
     assert not p.day_active
     client = create_app(p).test_client()
+    status = client.get("/api/status").json
+    assert status["supported_modes"] == ["automatic", "manual"]
+    page = client.get("/").get_data(as_text=True)
+    assert 'id="mode"' in page
+    assert 'value="automatic"' in page
+    assert 'value="manual"' in page
+    assert page.index('id="mode"') < page.index('id="tbl"')
     started = client.post("/api/control", json={"start_day": "manual"})
     assert started.status_code == 200
     assert p.day_active and p.recording_mode == "manual" and not p.auto_record

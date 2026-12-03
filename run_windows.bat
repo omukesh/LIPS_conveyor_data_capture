@@ -24,11 +24,18 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
-powershell -NoProfile -Command "try { Invoke-RestMethod -Uri 'http://127.0.0.1:8080/api/status' -TimeoutSec 2 | Out-Null; exit 0 } catch { exit 1 }"
-if not errorlevel 1 (
+powershell -NoProfile -Command "$s=try { Invoke-RestMethod -Uri 'http://127.0.0.1:8080/api/status' -TimeoutSec 2 } catch { $null }; if ($null -eq $s) { exit 1 }; if (($s.supported_modes -contains 'automatic') -and ($s.supported_modes -contains 'manual')) { exit 0 } else { exit 2 }"
+set "DASHBOARD_CHECK=%ERRORLEVEL%"
+if "%DASHBOARD_CHECK%"=="0" (
     echo Conveyor Recorder is already running on http://127.0.0.1:8080. Opening the existing dashboard.
     start "" "http://127.0.0.1:8080"
     exit /b 0
+)
+if "%DASHBOARD_CHECK%"=="2" (
+    echo An older Conveyor Recorder is answering on port 8080 and does not advertise Automatic/Manual mode support.
+    echo Stop that old instance from its original terminal with Ctrl+C, then rerun this launcher.
+    pause
+    exit /b 1
 )
 powershell -NoProfile -Command "$listener = Get-NetTCPConnection -State Listen -LocalPort 8080 -ErrorAction SilentlyContinue; if ($listener) { exit 0 } else { exit 1 }"
 if not errorlevel 1 (
