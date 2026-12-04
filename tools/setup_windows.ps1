@@ -50,6 +50,28 @@ if ($LASTEXITCODE -ne 0) {
     throw "Could not install requirements.txt."
 }
 
+# OpenCV's FFmpeg backend encodes avc1 (H.264) with Cisco's OpenH264 DLL. The version must match the
+# one the installed opencv-python was built against (its error message names the file it wants).
+$openh264Version = "2.7.0"
+$openh264Name = "openh264-$openh264Version-win64.dll"
+$openh264Dll = Join-Path $venv "Scripts\$openh264Name"
+if (-not (Test-Path $openh264Dll)) {
+    $archive = Join-Path $env:TEMP "$openh264Name.bz2"
+    Invoke-WebRequest -Uri "http://ciscobinary.openh264.org/$openh264Name.bz2" -OutFile $archive -UseBasicParsing
+    $tempDll = Join-Path $env:TEMP $openh264Name
+    & $venvPython -I -c "import bz2, sys; open(sys.argv[2], 'wb').write(bz2.open(sys.argv[1]).read())" $archive $tempDll
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not decompress $archive"
+    }
+    $signature = Get-AuthenticodeSignature $tempDll
+    if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notlike '*O="CISCO SYSTEMS, INC."*') {
+        Remove-Item $tempDll, $archive -Force
+        throw "Downloaded $openh264Name is not validly signed by Cisco; not installing it."
+    }
+    Move-Item $tempDll $openh264Dll -Force
+    Remove-Item $archive -Force
+}
+
 & $venvPython (Join-Path $projectRoot "tools\check_video_codecs.py") --config $template
 if ($LASTEXITCODE -ne 0) {
     throw "No configured MP4 codec could write and read a test clip. Resolve the OpenCV codec issue before recording."

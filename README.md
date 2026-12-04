@@ -125,6 +125,11 @@ is not enabled by these profiles. Model files are not included by the Windows se
 Event video tries the OpenCV `mp4v` writer first, then `avc1`; startup of each writer is checked and the
 recorder reports an error if neither codec opens. Windows setup runs `tools/check_video_codecs.py`, which
 encodes and decodes a temporary MP4 with at least one configured codec before declaring setup complete.
+For `avc1`, OpenCV's FFmpeg backend uses Cisco's OpenH264 encoder: setup downloads
+`openh264-2.7.0-win64.dll` from Cisco, checks its Cisco code signature, and installs it in `.venv\Scripts`
+(the `conveyor` package puts that folder on `PATH`). Without it, OpenCV logs "Failed to load OpenH264 library"
+and falls back to Media Foundation. If `opencv-python` is upgraded and asks for a different DLL version,
+update `$openh264Version` in `tools/setup_windows.ps1`, delete the old DLL, and rerun setup.
 The selected codec is saved in each event's metadata. The order favors timely recording over the slower
 Windows Media Foundation `avc1` writer. Actual playback support depends on the Windows player and codecs
 installed on that PC, so verify a short test recording on the target machine.
