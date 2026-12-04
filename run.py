@@ -8,6 +8,7 @@
 import argparse
 import logging
 import signal
+import sys
 import threading
 import webbrowser
 
@@ -16,6 +17,19 @@ from conveyor.config import isolate_sim, load_config, setup_logging
 from conveyor.pipeline import Pipeline
 
 log = logging.getLogger("run")
+
+
+def keep_system_awake():
+    """Windows: stop idle sleep while this process runs (the screen may still lock/turn off).
+    Released automatically when the process exits."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+    ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
+    if ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED):
+        log.info("idle sleep blocked while recording (screen lock/off still allowed)")
+    else:
+        log.warning("could not block idle sleep; set Windows power plan sleep to Never")
 
 
 def main():
@@ -44,6 +58,7 @@ def main():
         kw["path"] = a.replay
     p = Pipeline(cfg, open_camera(cfg, **kw))
     p.start()
+    keep_system_awake()  # called on the main thread, which lives until shutdown
     signal.signal(signal.SIGINT, lambda *_: p.request_shutdown())
     signal.signal(signal.SIGTERM, lambda *_: p.request_shutdown())
     if cfg["dashboard"]["enabled"] and not a.no_dashboard:

@@ -194,7 +194,7 @@ def test_box_triggers_and_is_measured(cfg, name, size):  # tests 2-4, 8, 10
     assert abs(L - size[0]) <= 10 and abs(Wd - size[1]) <= 10 and abs(Ht - size[2]) <= 6, (L, Wd, Ht)
     assert objs[0]["dimensions"]["fully_visible"] and objs[0]["dimensions"]["confidence"] > 0.5
     ev = events[0]
-    assert ev["end_reason"] == "objects_left"
+    assert ev["end_reason"] == "idle"
     # pre-trigger buffer captured: recording starts ~pre_trigger_s before the trigger
     assert ev["trigger_time"] - ev["recording"]["start_time"] == pytest.approx(cfg["recording"]["pre_trigger_s"], abs=0.1)
 
@@ -291,14 +291,54 @@ def test_consecutive_boxes_get_separate_ids(cfg):  # test 5
 
 
 def test_stopped_box_is_recorded_once(cfg):  # test 6
+    # box parks 4 s (> post_trigger_s 2 s): the stalemate closes the recording, moving off reopens one
     p, events, objs = run(cfg, "stopped")
-    assert len(objs) == 1 and len(events) == 1
+    assert len(objs) == 1
+    assert [e["end_reason"] for e in events] == ["idle", "idle"]
 
 
 def test_stopped_box_past_max_duration_not_duplicated(cfg):
-    cfg["recording"]["max_event_s"] = 3  # box parks for 4 s
+    cfg["recording"].update(max_event_s=1.5, post_trigger_s=10)  # long idle: only the split ends events
     p, events, objs = run(cfg, "stopped")
-    assert len(objs) == 1 and len(events) == 1 and events[0]["end_reason"] == "max_duration"
+    assert len(objs) == 1 and len(events) >= 2
+    assert all(e["end_reason"] == "max_duration" for e in events[:-1])
+    assert len({o["event_id"] for o in objs}) == 1
+
+
+def test_depth_activity_saves_clean_full_frame_snapshots(cfg):
+    import cv2
+    p, events, objs = run(cfg, "medium")
+    ev = event_dirs(Path(cfg["storage"]["output_root"]))[0]
+    snaps = sorted((ev / "Activity").glob("Activity_*.png"))
+    assert snaps
+    img = cv2.imread(str(snaps[0]))
+    assert img.shape == (H, W, 3)  # full frame, not a crop
+    roi = np.asarray(cfg["roi"]["polygon"], np.int32)
+    edge = np.zeros((H, W), np.uint8)
+    cv2.polylines(edge, [roi], True, 1, 2)
+    assert not np.all(img[edge.astype(bool)] == (255, 200, 0), axis=-1).any()  # no ROI outline drawn
+
+
+def test_automatic_start_day_records_at_once_and_stops_when_idle(cfg):
+    cfg["recording"].update(start_day_on_launch=False, post_trigger_s=1.0)
+    cam = SimCamera(cfg, scenario="empty", realtime=False, loop=False)
+    p = Pipeline(cfg, cam)
+    cam.open()
+    p._on_open()
+    states = []
+    try:
+        p.start_day("automatic")
+        for _ in range(240):  # empty belt: nothing moves
+            f = cam.read()
+            p._on_frame(f)
+            p.process(f)
+            states.append(p.event is not None)
+    finally:
+        cam.close()
+        p.recorder.close()
+    evs = [json.loads((e / "metadata.json").read_text()) for e in event_dirs(Path(cfg["storage"]["output_root"]))]
+    assert any(states) and not states[-1]  # recorded right after Start Day, then closed
+    assert [e["end_reason"] for e in evs] == ["idle"]
 
 
 def test_slow_box(cfg):  # test 7

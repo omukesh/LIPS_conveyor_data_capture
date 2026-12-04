@@ -50,6 +50,15 @@ def save_rgb_snapshot(obj_dir: Path, color: np.ndarray, filename: str) -> str:
     return relative_path
 
 
+def save_activity_snapshot(event_dir: Path, color: np.ndarray, filename: str) -> str:
+    """Save one full-frame, lossless RGB snapshot (camera image only, no ROI/overlay) on depth activity."""
+    relative_path = f"Activity/{filename}"
+    target = event_dir / relative_path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    _imwrite(target, color)
+    return relative_path
+
+
 def _imwrite(path, img, params=PNG_FAST):
     if not cv2.imwrite(str(path), img, params):
         raise OSError(f"failed to write {path}")

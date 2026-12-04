@@ -26,7 +26,8 @@ from conveyor.config import resolve, save_override
 from conveyor.detection import (BackgroundModel, BoxModel, Tracker, confirmed_by_model, roi_edge, roi_mask,
                                 segment)
 from conveyor.geometry import depth_to_points, fit_plane, tilt_deg
-from conveyor.recorder import EventRecorder, rgb_snapshot_filename, save_object, save_rgb_snapshot
+from conveyor.recorder import (EventRecorder, rgb_snapshot_filename, save_activity_snapshot, save_object,
+                               save_rgb_snapshot)
 from conveyor.viz import project_points
 from conveyor.storage import Housekeeper, IdAllocator, atomic_write_json, mark_interrupted
 
@@ -88,6 +89,8 @@ class Pipeline:
         self.recording_mode = cfg["recording"].get("mode", "automatic")
         self.day_active = bool(cfg["recording"].get("start_day_on_launch", True))
         self.auto_record = self.recording_mode == "automatic"
+        self._start_now = False  # Start Day in automatic mode: open an event on the next processed frame
+        self._motion_ref: tuple[float, np.ndarray] | None = None  # (mono s, downscaled depth) for _depth_motion
         self._event_lock = threading.RLock()
         self.storage_ok = True
         self._stop = threading.Event()
@@ -99,7 +102,7 @@ class Pipeline:
         self.stats = {"camera_connected": False, "camera_info": {}, "reconnects": 0, "frames_captured": 0,
                       "dropped_frames": 0, "sync_rejects": 0, "processing_skipped": 0, "processing_errors": 0,
                       "capture_fps": 0.0, "processing_fps": 0.0, "latency_ms": 0.0, "process_ms": 0.0,
-                      "events": 0, "objects": 0, "state": "starting", "storage": {}, "cpu_pct": 0.0,
+                      "events": 0, "objects": 0, "motion_px": 0, "state": "starting", "storage": {}, "cpu_pct": 0.0,
                       "ram_mb": 0.0, "last_error": None, "calibration_warning": None}
         self._fps_t = {"cap": deque(maxlen=60), "proc": deque(maxlen=60)}
 
@@ -250,8 +253,8 @@ class Pipeline:
             return
         fg = self.bg.foreground(f.depth, self.s, self._roi_ds, d["min_height_mm"], d["max_height_mm"],
                                 d["holes_as_foreground"])
-        # Automatic capture is presence-based: any sufficiently large depth foreground in the ROI
-        # can trigger it. Do not require a box-like shape or a successful box-model prediction.
+        # Objects are tracked for snapshots/measurement without requiring a box-like shape or a box-model
+        # prediction. Automatic recording itself is driven by depth activity (_depth_motion) or new objects.
         rect = d["min_rectangularity"] if self.box_model else 0.0
         min_side = d["min_side_px"] if self.box_model else 0.0
         blobs = segment(fg, self.s, d["min_area_px"], self._roi_edge, rect, min_side)
@@ -263,7 +266,7 @@ class Pipeline:
             if t.event_id is not None and self.event and t.event_id == self.event["id"]:
                 self._finalize_object(t, "exited")
         confirmed = [t for t in active if t.confirmed]
-        self._event_logic(f, confirmed)
+        self._event_logic(f, confirmed, self._depth_motion(f))
         tracker_boxes = [] if self.box_model else [(t.blob.bbox, self._box_label(t), self._box3d_px(t)) for t in confirmed]
         self.recorder.note_boxes(f.index, tracker_boxes, self.dets)
         with self._event_lock:
@@ -334,8 +337,26 @@ class Pipeline:
         if inl < 0.6:
             self.stats["calibration_warning"] = f"belt plane fit weak ({inl:.0%} inliers): run tools/calibrate.py"
 
+    def _depth_motion(self, f: Frame) -> bool:
+        """Activity = depth changed inside the ROI since a reference frame ~motion_ref_s ago.
+        Pixels without a depth measurement in either frame are ignored (flicker is not motion)."""
+        d, s = self.cfg["detection"], self.s
+        cur = f.depth[::s, ::s]
+        now = f.mono_ns / 1e9
+        moved = False
+        ref = self._motion_ref
+        if ref is not None and ref[1].shape == cur.shape:
+            valid = (ref[1] > 0) & (cur > 0) & self._roi_ds
+            changed = np.abs(ref[1].astype(np.int32) - cur.astype(np.int32)) > d["motion_mm"]
+            px = int(np.count_nonzero(changed & valid)) * s * s  # full-resolution pixels
+            self.stats["motion_px"] = px
+            moved = px >= d["motion_min_px"]
+        if ref is None or ref[1].shape != cur.shape or now - ref[0] >= d["motion_ref_s"]:
+            self._motion_ref = (now, cur.copy())
+        return moved
+
     # ------------------------------------------------------------------ events
-    def _event_logic(self, f: Frame, confirmed: list):
+    def _event_logic(self, f: Frame, confirmed: list, motion: bool = False):
         with self._event_lock:
             if not self.day_active or not self.monitoring:
                 return
@@ -344,10 +365,11 @@ class Pipeline:
                 self._stop_event("storage_low")
                 return
             new = [t for t in confirmed if t.event_id is None and not t.recorded]
+            kick, self._start_now = self._start_now, False
             if self.event is None:
                 if self.recording_mode == "manual" and self.storage_ok:
                     self._start_event(f)
-                elif new and self.recording_mode == "automatic" and self.storage_ok:
+                elif (new or motion or kick) and self.recording_mode == "automatic" and self.storage_ok:
                     self._start_event(f)
                 else:
                     return
@@ -367,14 +389,21 @@ class Pipeline:
                          t.object_id, ev["mode"], f"Objects/{obj_name}/{snapshot_path}")
                 log.info("foreground object %d entered (event %d)", t.object_id, ev["id"])
             now_m = f.mono_ns / 1e9
-            if any(t.event_id == ev["id"] for t in confirmed):
-                ev["last_presence_mono"] = now_m
-            if (self.recording_mode == "automatic"
-                    and now_m - ev["last_presence_mono"] > r["post_trigger_s"]
-                    and not any(t.event_id == ev["id"] for t in self.tracker.tracks)):
-                self._stop_event("objects_left")
+            if motion or new:
+                ev["last_activity_mono"] = now_m
+            every = r.get("activity_snapshot_every_s", 5)
+            if (motion and self.recording_mode == "automatic" and every > 0
+                    and now_m - ev["last_activity_snap_mono"] >= every):
+                ev["last_activity_snap_mono"] = now_m
+                name = rgb_snapshot_filename("activity", f.wall_time, f.index)
+                self.recorder.submit(save_activity_snapshot, ev["dir"], f.color.copy(), name)
+                log.info("depth activity (%d px): snapshot queued: Activity/%s", self.stats["motion_px"], name)
+            if self.recording_mode == "automatic" and now_m - ev["last_activity_mono"] > r["post_trigger_s"]:
+                self._stop_event("idle")  # no depth change for post_trigger_s: wait for the next activity
             elif now_m - ev["start_mono"] > r["max_event_s"]:
                 self._stop_event("max_duration")
+                if self.recording_mode == "automatic" and self.storage_ok:
+                    self._start_event(f)  # still active: continue in a new file without a gap
 
     def _box3d_px(self, t):
         m = t.data.get("last")
@@ -392,7 +421,8 @@ class Pipeline:
                 / f"{mode.capitalize()}_Event_{eid:06d}_{stamp.strftime('%Y%m%dT%H%M%S')}")
         mono_s = f.mono_ns / 1e9
         self.event = {"id": eid, "dir": edir, "start": f.wall_time, "start_mono": mono_s,
-                      "last_presence_mono": mono_s, "objects": {}, "mode": mode,
+                      "last_activity_mono": mono_s, "last_activity_snap_mono": float("-inf"),
+                      "objects": {}, "mode": mode,
                       "stats0": {k: self.stats[k] for k in ("dropped_frames", "sync_rejects", "processing_skipped")}}
         header = {"event_id": eid, "capture_mode": mode, "trigger_time": f.wall_time,
                   "trigger_time_iso": stamp.astimezone().isoformat(),
@@ -561,6 +591,7 @@ class Pipeline:
                  settings={k: self.cfg[sec][k] for sec, keys in EDITABLE.items() for k in keys})
         if self.event:
             s["current_event"] = {"id": self.event["id"], "elapsed_s": time.time() - self.event["start"],
+                                  "idle_s": max(0.0, time.monotonic() - self.event["last_activity_mono"]),
                                   "objects": list(self.event["objects"])}
         return s
 
@@ -610,6 +641,7 @@ class Pipeline:
             self.day_active = True
             self.monitoring = True
             self.auto_record = mode == "automatic"
+            self._start_now = self.auto_record  # automatic: record from Start Day until the first idle timeout
             self.cfg["recording"]["mode"] = mode
             self.cfg["recording"]["auto_record"] = self.auto_record
             save_override(self.cfg, "recording", "mode", mode)
@@ -619,6 +651,7 @@ class Pipeline:
     def stop_day(self):
         with self._event_lock:
             self.day_active = False
+            self._start_now = False
             if self.event:
                 self._stop_event("end_of_day")
         log.info("day stopped")
@@ -640,5 +673,6 @@ class Pipeline:
 
 
 EDITABLE = {"detection": ["min_height_mm", "min_area_px", "min_rectangularity", "min_side_px",
-                           "trigger_frames", "exit_frames"],
-            "recording": ["pre_trigger_s", "post_trigger_s", "max_event_s", "auto_record"]}
+                           "trigger_frames", "exit_frames", "motion_mm", "motion_min_px"],
+            "recording": ["pre_trigger_s", "post_trigger_s", "max_event_s", "auto_record",
+                          "activity_snapshot_every_s"]}

@@ -49,14 +49,21 @@ detection:
   bg_update_alpha: 0.02      # slow background adaptation on non-object pixels
   bg_update_every: 15
   holes_as_foreground: false # treat new invalid-depth pixels as objects (helps transparent bags, more false triggers)
+  # Automatic-mode activity: depth changes inside the ROI (anything moving, not only box-shaped objects).
+  motion_mm: 30              # a pixel "changed" if its depth moved more than this (well above sensor noise)
+  motion_min_px: 650         # changed full-res pixels needed to count as activity (~1500 at 1280x720)
+  motion_ref_s: 0.5          # compare against the depth frame from about this long ago (catches slow belts)
 
 recording:
   mode: automatic
   start_day_on_launch: false # open dashboard disarmed; operator starts the day
   auto_record: true
   pre_trigger_s: 3.0
-  post_trigger_s: 30         # automatic mode stops 30 s after the ROI is clear
-  max_event_s: 3600          # split very long sessions into 1 h files; a box parked this long ends the event
+  post_trigger_s: 30         # automatic mode: Start Day records at once; stops after this long with no depth
+                             # change in the ROI, and starts again on the next change, until Stop Day
+  activity_snapshot_every_s: 5   # automatic: full-frame RGB (no ROI overlay) to <event>/Activity/ on depth
+                                 # change, at most once per this many seconds while it continues; 0 = off
+  max_event_s: 3600          # split long sessions into 1 h files (automatic continues straight into the next)
   depth_every_n: 0           # 0 = do not save raw depth frames
   save_bbox_video: false     # disable duplicate RGB/video_bbox.mp4 unless review annotations are useful
   save_depth_video: false    # disable the colorized Depth/depth_video.mp4 preview
